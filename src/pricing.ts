@@ -63,8 +63,14 @@ export function costMicros(usage: TokenUsage): number {
 }
 
 /**
- * The most a request can cost before it is sent: every allowed output token,
- * plus the input estimate, at the dearest of the models that might serve it.
+ * The most a request can cost before it is sent: every model in the fallback
+ * chain running in full, each with the whole input written to the prompt cache
+ * and every allowed output token.
+ *
+ * Every model counts, not only the dearest, because a refusal part way through
+ * an answer bills that attempt and the fallback attempt both. Input is priced
+ * at the cache-write rate because a 5-minute cache write bills 1.25 times the
+ * input rate.
  *
  * This is what the ledger reserves. Settling replaces it with the real cost,
  * which is almost always far lower, because `max_tokens` is a ceiling and not
@@ -75,34 +81,39 @@ export function worstCaseMicros(args: {
   inputTokens: number
   maxOutputTokens: number
 }): number {
-  return Math.max(
-    ...args.models.map((model) =>
+  return args.models.reduce(
+    (sum, model) =>
+      sum +
       costMicros({
         model,
-        inputTokens: args.inputTokens,
+        inputTokens: 0,
+        cacheCreationInputTokens: args.inputTokens,
         outputTokens: args.maxOutputTokens,
       }),
-    ),
+    0,
   )
 }
 
 /**
- * A deliberately high input-token estimate, from the request body alone.
+ * An input-token estimate from the request body alone that is never too low.
  *
  * Counting exactly would cost a `count_tokens` round trip on every call. The
- * reservation only has to be an upper bound, so this takes one token per three
- * characters of the serialised text (real English runs nearer four) and a flat
- * allowance per image above what the largest image costs once the API has
- * downscaled it.
+ * reservation only has to be an upper bound, so this takes one token per UTF-8
+ * byte of the serialised text. A token is at least one byte, so no text can
+ * use more tokens than that. English runs near four bytes per token, so the
+ * estimate is high for it. Each image adds a flat allowance above what the
+ * largest image costs once the API has downscaled it.
  */
 export const TOKENS_PER_IMAGE_ALLOWANCE = 5_000
+
+const UTF8 = new TextEncoder()
 
 export function estimateInputTokens(args: {
   text: string
   imageCount?: number
 }): number {
   return (
-    Math.ceil(args.text.length / 3) +
+    UTF8.encode(args.text).length +
     (args.imageCount ?? 0) * TOKENS_PER_IMAGE_ALLOWANCE
   )
 }

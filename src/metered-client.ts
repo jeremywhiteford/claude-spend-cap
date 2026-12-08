@@ -34,9 +34,9 @@ export const DEFAULT_MODEL = 'claude-opus-5-5'
 
 /**
  * Where a refused request goes (server-side fallback). Named rather than
- * `'default'` so the ledger knows the dearest model a call can land on, and
- * reserves for it. With `'default'` the API picks, and the only safe
- * reservation would be the most expensive model on the price list.
+ * `'default'` so the ledger knows every model a call can run on, and reserves
+ * for each. With `'default'` the API picks, and the only safe reservation
+ * would assume the most expensive model on the price list.
  */
 export const FALLBACK_MODEL = 'claude-opus-4-8'
 const FALLBACK_BETA = 'server-side-fallback-2026-06-01'

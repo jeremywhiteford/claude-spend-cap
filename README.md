@@ -16,7 +16,7 @@ I tried it. A check-then-record ledger lets all 12 calls in `tests/parallel-call
 
 Every call goes through the same three steps.
 
-1. **Reserve.** Before the call, write a row that holds the worst-case cost. That is every allowed output token plus a high estimate of the input. The price is that of the most expensive model that can answer. The `INSERT` has a `WHERE` clause that refuses the row when the month would pass the cap. SQLite and D1 run one write at a time per database. Two reservations cannot both pass the check against the same total.
+1. **Reserve.** Before the call, write a row that holds the worst-case cost. That cost assumes every model in the fallback chain runs in full. Each gets every allowed output token, plus one input token per byte at the cache-write rate. The `INSERT` has a `WHERE` clause that refuses the row when the month would pass the cap. SQLite and D1 run one write at a time per database. Two reservations cannot both pass the check against the same total.
 2. **Call.** Send the request only when the reservation exists.
 3. **Settle.** Update the row to the real cost, from the token counts in the response. The real cost is nearly always far below the reservation. `max_tokens` is a ceiling, not a forecast.
 
@@ -42,6 +42,7 @@ Every failure counts too much, never too little.
 | What happens | What the month is charged | Why |
 |---|---|---|
 | The call returns | The real cost, from the response's token counts | Normal path |
+| The model refuses part way and the fallback model answers | The real cost of both attempts | The reservation covers both attempts in full |
 | The API returns an error (after the SDK's own retries) | $0 | Anthropic does not bill an error response |
 | The stream is cut part way, or the network drops | The worst case | Some tokens may have been billed |
 | Something kills the process or Worker mid-call | The worst case, for the rest of the month | No code is left to settle the row |
@@ -49,7 +50,7 @@ Every failure counts too much, never too little.
 | The request has tools, a document or a one-hour cache write | Nothing. The client refuses it. | The price list cannot bound these. `UnmeterableRequestError` comes before the reservation. |
 | The month would pass the cap | Nothing. The client refuses it. | `SpendCapExceededError` comes before the API call. |
 
-Server-side fallback is on. If the model refuses a request, the API runs it again on `FALLBACK_MODEL`. The reservation uses the price of the more expensive model. When both models serve parts of one response, the client prices each part from `usage.iterations`.
+Server-side fallback is on. If the model refuses a request, the API runs it again on `FALLBACK_MODEL`. A refusal part way through an answer bills both attempts, so the reservation adds both worst cases. The client prices each attempt from `usage.iterations`.
 
 ## Usage
 
@@ -89,7 +90,7 @@ Options:
 - `model` defaults to `claude-opus-5-5`.
 - `timeoutMs` on `createMessage` sets a hard ceiling for one call. It also turns off the SDK's retries, so the ceiling is the whole wait.
 
-Set `max_tokens` to what the feature needs, not to the model's maximum. The client sizes the reservation from it. A high value refuses calls near the end of the month that would have fit.
+Set `max_tokens` to what the feature needs, not to the model's maximum. The client sizes the reservation from it. A high value refuses calls near the end of the month that would have fit. The reservation is large on purpose. A call with `max_tokens: 4000` reserves about $0.18 and usually settles at a few cents.
 
 `readMonthSummary(db, month)` returns the month's spend, call count and token totals for a usage page. The ledger never stores a prompt or a response.
 
