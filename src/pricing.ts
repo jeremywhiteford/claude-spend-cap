@@ -68,7 +68,9 @@ export function costMicros(usage: TokenUsage): number {
  * and every allowed output token.
  *
  * Every model counts, not only the dearest, because a refusal part way through
- * an answer bills that attempt and the fallback attempt both. Input is priced
+ * an answer bills that attempt and the fallback attempt both. On a stream, the
+ * fallback model also reads the partial answer as input, so each later attempt
+ * adds up to `maxOutputTokens` of input per attempt before it. Input is priced
  * at the cache-write rate because a 5-minute cache write bills 1.25 times the
  * input rate.
  *
@@ -82,12 +84,13 @@ export function worstCaseMicros(args: {
   maxOutputTokens: number
 }): number {
   return args.models.reduce(
-    (sum, model) =>
+    (sum, model, attempt) =>
       sum +
       costMicros({
         model,
         inputTokens: 0,
-        cacheCreationInputTokens: args.inputTokens,
+        cacheCreationInputTokens:
+          args.inputTokens + attempt * args.maxOutputTokens,
         outputTokens: args.maxOutputTokens,
       }),
     0,

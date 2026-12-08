@@ -14,12 +14,17 @@ import { createTestDatabase } from './test-database'
 
 const MAX_TOKENS = 1_000
 
-function attempt(type: string, model: string, inputTokens: number) {
+function attempt(
+  type: string,
+  model: string,
+  inputTokens: number,
+  outputTokens = MAX_TOKENS,
+) {
   return {
     type,
     model,
     input_tokens: inputTokens,
-    output_tokens: MAX_TOKENS,
+    output_tokens: outputTokens,
     cache_read_input_tokens: 0,
     cache_creation_input_tokens: 0,
     cache_creation: null,
@@ -94,6 +99,21 @@ describe('the reservation is an upper bound', () => {
     expect(reserved).toBeGreaterThanOrEqual(settled)
   })
 
+  it('covers a fallback that reads the partial answer as input', async () => {
+    const params: MeteredMessageParams = {
+      max_tokens: MAX_TOKENS,
+      messages: [{ role: 'user', content: 'Describe this product.' }],
+    }
+    const partial = 900
+    const message = reply(10, true)
+    message.usage.iterations = [
+      attempt('message', DEFAULT_MODEL, 10, partial),
+      attempt('fallback_message', FALLBACK_MODEL, 10 + partial),
+    ] as unknown as BetaMessage['usage']['iterations']
+    const { reserved, settled } = await reservedAndSettled(params, message)
+    expect(reserved).toBeGreaterThanOrEqual(settled)
+  })
+
   it('covers text that takes one token per character', async () => {
     const text = '日本語の説明文'.repeat(400)
     const params: MeteredMessageParams = {
@@ -115,13 +135,13 @@ describe('the worst case', () => {
 
   it('adds every model in the chain and prices input at the cache-write rate', () => {
     // Opus 5.5: 1,000 × $4 × 1.25 + 1,000 × $20 = 25,000.
-    // Opus 4.8: 1,000 × $5 × 1.25 + 1,000 × $25 = 31,250.
+    // Opus 4.8 reads the partial answer too: 2,000 × $5 × 1.25 + 1,000 × $25 = 37,500.
     expect(
       worstCaseMicros({
         models: ['claude-opus-5-5', 'claude-opus-4-8'],
         inputTokens: 1_000,
         maxOutputTokens: 1_000,
       }),
-    ).toBe(56_250)
+    ).toBe(62_500)
   })
 })
