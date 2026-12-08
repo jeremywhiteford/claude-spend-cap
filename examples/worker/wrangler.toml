@@ -1,0 +1,11 @@
+name = "claude-spend-cap-example"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+MONTHLY_CAP_USD = "2"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "claude-spend-cap-example"
+database_id = "replace-with-your-database-id"

@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+.wrangler/
+*.tsbuildinfo
+.DS_Store
+.dev.vars
+.claude/
